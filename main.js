@@ -601,7 +601,7 @@ function buildVillage() {
   uiBookshelfPrompt.style.display = 'none';
   updateQuestUI();
 }
-  clearMap();
+function buildCave() {   clearMap();
   scene.background = COLORS.caveBg;
 
   const caveTile = createTileMesh(tileGeo, caveFloorTex);
