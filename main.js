@@ -467,7 +467,7 @@ function clearMap() {
   goldDrops.length = 0;
   projectiles.length = 0;
   meleeEffects.length = 0;
-  buildingMeshes.length = 0;
+  buildingMeshes.length = 0; bossActive = false; bossMesh = null;
   bookshelfFurniture = null;
   bookshelfBlocking = true;
 
@@ -1365,7 +1365,7 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     if (!isDialogueActive&&!duelActive&&!isBookshelfOpen&&!isShopOpen) {
       if (currentMap==='cave') pushBookshelf();
-      else meleeAttack();
+      meleeAttack();
     }
   }
 });
@@ -1423,12 +1423,12 @@ function animate() {
     if (player.position.distanceTo(legendaryBookObj.position)<1&&!legendaryBookObj.userData.collected) {
       // 보스를 처치해야만 획득 가능
       if (questState.bossDefeated) {
-        legendaryBookObj.userData.collected=true;
+if (!addToInventory('legendary_book')) { uiHint.textContent = inventory.some(s => s.itemId === 'legendary_book') ? '📙 이미 전설의 책을 가지고 있다!' : '🎒 인벤토리가 가득 찼다!'; } else {        legendaryBookObj.userData.collected=true;
         scene.remove(legendaryBookObj);
         removeEmojiForMesh(legendaryBookObj);
-        addToInventory('legendary_book');
+                                                                                                    
         uiHint.textContent='📙 전설의 책을 획득했다!';
-        checkQuestProgress();
+        checkQuestProgress(); }
       } else {
         uiHint.textContent='🔒 보스를 먼저 물리쳐야 전설의 책을 얻을 수 있다!';
       }
