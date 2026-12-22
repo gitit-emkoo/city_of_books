@@ -338,7 +338,43 @@ const playerMat = new THREE.MeshStandardMaterial({ color: COLORS.player });
 const player = new THREE.Mesh(playerGeo, playerMat);
 player.position.set(0, 0.8, 0);
 scene.add(player);
-createEmojiLabel(player, '🧑‍🎨', 1.5);
+// Preserve the original player mesh for movement, collision and combat.
+// Replace only its appearance with a camera-facing walking sprite.
+const walkTexture = new THREE.TextureLoader().load('./city_of_books_walk_8directions_atlas.png', () => {
+  player.material.visible = false;
+});
+// A separate, frame-aligned closed-eye image preserves the walking atlas.
+const blinkTexture = new THREE.TextureLoader().load('./city_of_books_front_blink.png');
+blinkTexture.colorSpace = THREE.SRGBColorSpace;
+blinkTexture.magFilter = THREE.NearestFilter;
+blinkTexture.minFilter = THREE.LinearFilter;
+let nextBlink = performance.now() + 2500;
+let blinkEnd = 0;
+walkTexture.colorSpace = THREE.SRGBColorSpace;
+walkTexture.magFilter = THREE.NearestFilter;
+walkTexture.minFilter = THREE.LinearFilter;
+walkTexture.repeat.set(1/4, 1/8);
+const walkSprite = new THREE.Sprite(new THREE.SpriteMaterial({map:walkTexture, transparent:true, depthWrite:false}));
+walkSprite.scale.set(2.1, 3.15, 1);
+// Anchor the billboard at its bottom so idle scaling does not move its feet.
+walkSprite.center.set(0.5, 0);
+// The visible soles sit at about pixel 547 of a 576px frame.
+walkSprite.position.y = 0.75 - 3.15 * (547 / 576 - 0.5);
+walkSprite.center.y = 1 - 547 / 576;
+player.add(walkSprite);
+let walkDirection = 0;
+let walkFrame = 0;
+let walkFrameTime = 0;
+function showWalkFrame(direction, frame) {
+  const mirror = direction >= 5;
+  const row = mirror ? 8-direction : direction;
+  walkTexture.repeat.x = mirror ? -1/4 : 1/4;
+  walkTexture.offset.x = (frame + (mirror ? 1 : 0))/4;
+  walkTexture.offset.y = 1-(row+1)/8;
+}
+showWalkFrame(0, 0);
+
+
 
 const targetMarkerGeo = new THREE.RingGeometry(0.2, 0.3, 16);
 const targetMarkerMat = new THREE.MeshBasicMaterial({ color: COLORS.target, side: THREE.DoubleSide });
@@ -472,7 +508,7 @@ function clearMap() {
   bookshelfBlocking = true;
 
   // 플레이어 이모지 다시 추가
-  createEmojiLabel(player, '🧑‍🎨', 1.5);
+
 }
 
 function createBuilding(x, z, w, h, color, label, emoji) {
@@ -1392,6 +1428,12 @@ function animate() {
     const dx=targetX-player.position.x;
     const dz=targetZ-player.position.z;
     const dist=Math.sqrt(dx*dx+dz*dz);
+    if (dist >= 0.1) {
+      // Project world movement to the fixed isometric camera's screen axes.
+      const screenX = dx-dz;
+      const screenUp = -(dx+dz);
+      walkDirection = (Math.round(Math.atan2(screenX, -screenUp)/(Math.PI/4))+8)%8;
+    }
     if (dist<0.1) { player.position.x=targetX; player.position.z=targetZ; isMoving=false; targetMarker.visible=false; }
     else {
       const mx=(dx/dist)*playerSpeed;
@@ -1426,7 +1468,7 @@ function animate() {
 if (!addToInventory('legendary_book')) { uiHint.textContent = inventory.some(s => s.itemId === 'legendary_book') ? '📙 이미 전설의 책을 가지고 있다!' : '🎒 인벤토리가 가득 찼다!'; } else {        legendaryBookObj.userData.collected=true;
         scene.remove(legendaryBookObj);
         removeEmojiForMesh(legendaryBookObj);
-                                                                                                    
+
         uiHint.textContent='📙 전설의 책을 획득했다!';
         checkQuestProgress(); }
       } else {
@@ -1446,6 +1488,22 @@ if (!addToInventory('legendary_book')) { uiHint.textContent = inventory.some(s =
   for (const item of itemMeshes) if (!item.userData.collected) item.position.y=0.4+Math.sin(Date.now()*0.004+item.position.x)*0.15;
   for (const g of goldDrops) if (!g.userData.collected) g.position.y=0.3+Math.sin(Date.now()*0.005+g.position.x)*0.1;
 
+  const actuallyWalking = isMoving && !isDialogueActive && !duelActive && !isBookshelfOpen && !isShopOpen;
+  if (actuallyWalking) {
+    const now = performance.now();
+    if (now-walkFrameTime >= 180) { walkFrame=(walkFrame+1)%4; walkFrameTime=now; }
+  } else { walkFrame=0; walkFrameTime=performance.now(); }
+  // Only the appearance breathes; movement, collision and direction stay untouched.
+  const breath = actuallyWalking ? 0 : 0.008 * Math.sin(performance.now() * 0.002);
+  walkSprite.scale.set(2.1 * (1 - breath * 0.2), 3.15 * (1 + breath), 1);
+  const now = performance.now();
+  const frontIdle = !actuallyWalking && walkDirection === 0;
+  if (!frontIdle) { blinkEnd = 0; nextBlink = now + 1800 + Math.random() * 2200; }
+  else if (!blinkEnd && now >= nextBlink && blinkTexture.image) { blinkEnd = now + 160; }
+  if (blinkEnd && now >= blinkEnd) { blinkEnd = 0; nextBlink = now + 2400 + Math.random() * 2200; }
+  const currentSpriteMap = frontIdle && blinkEnd ? blinkTexture : walkTexture;
+  if (walkSprite.material.map !== currentSpriteMap) { walkSprite.material.map = currentSpriteMap; walkSprite.material.needsUpdate = true; }
+  showWalkFrame(walkDirection, walkFrame);
   updateEmojiLabels();
   updateCamera();
   renderer.render(scene, camera);
