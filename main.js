@@ -344,7 +344,8 @@ const walkTexture = new THREE.TextureLoader().load('./city_of_books_walk_8direct
   player.material.visible = false;
 });
 // A separate, frame-aligned closed-eye image preserves the walking atlas.
-const blinkTexture = new THREE.TextureLoader().load('./city_of_books_front_blink.png');
+let blinkReady = false;
+const blinkTexture = new THREE.TextureLoader().load('./city_of_books_front_blink.png', () => { blinkReady = true; });
 blinkTexture.colorSpace = THREE.SRGBColorSpace;
 blinkTexture.magFilter = THREE.NearestFilter;
 blinkTexture.minFilter = THREE.LinearFilter;
@@ -373,6 +374,35 @@ function showWalkFrame(direction, frame) {
   walkTexture.offset.y = 1-(row+1)/8;
 }
 showWalkFrame(0, 0);
+// The atlas has eight rows and four animation frames; mirrored views reuse
+// the selected right-facing art, rather than independently drawn left views.
+function updatePlayerAppearance(now, moving) {
+  if (moving) {
+    if (!walkFrameTime) walkFrameTime = now;
+    if (now - walkFrameTime >= 140) {
+      walkFrame = (walkFrame + Math.floor((now - walkFrameTime) / 140)) % 4;
+      walkFrameTime = now;
+    }
+    blinkEnd = 0;
+  } else {
+    walkFrame = 0;
+    walkFrameTime = 0;
+    if (walkDirection === 0 && blinkReady && now >= nextBlink) {
+      blinkEnd = now + 140;
+      nextBlink = now + 2500 + Math.random() * 2500;
+    }
+  }
+  const blinking = !moving && walkDirection === 0 && blinkReady && now < blinkEnd;
+  showWalkFrame(walkDirection, walkFrame);
+  const map = blinking ? blinkTexture : walkTexture;
+  if (walkSprite.material.map !== map) {
+    walkSprite.material.map = map;
+    walkSprite.material.needsUpdate = true;
+  }
+  // Scale about the visible sole, not the image centre.
+  const breathe = moving ? 1 : 1 + 0.012 * Math.sin(now * 0.0025);
+  walkSprite.scale.set(2.1, 3.15 * breathe, 1);
+}
 
 
 
@@ -489,6 +519,9 @@ function clearMap() {
 
   const toRemove = [];
   scene.traverse((child) => {
+    if (child.isSprite && child.userData.villagerPortrait && child.material?.map) {
+      child.material.map.dispose(); child.material.dispose();
+    }
     if (child.isMesh && child !== player && child !== targetMarker) toRemove.push(child);
   });
   toRemove.forEach((m) => {
@@ -522,6 +555,41 @@ function createBuilding(x, z, w, h, color, label, emoji) {
   if (emoji) createEmojiLabel(mesh, emoji, h/2 + 0.8);
 }
 
+// Provisional designs, deliberately independent of the NPC story and dialogue.
+const VILLAGER_STYLE = {
+  hunter:     {coat:'#6b6550', hair:'#49382d', hat:'#64583c', prop:'book'},
+  bookseller: {coat:'#516d87', hair:'#51423a', hat:'#405974', prop:'book'},
+  writer:     {coat:'#786c91', hair:'#584a42', hat:'#b6a4cc', prop:'quill'},
+  cafeOwner:  {coat:'#be8273', hair:'#604439', hat:'#fff1d6', prop:'cup'},
+  shopkeeper: {coat:'#a27150', hair:'#46372f', hat:'#d5a766', prop:'parcel'},
+  matthew:    {coat:'#79a875', hair:'#75503b', hat:'#d1aa67', prop:'flower'},
+};
+function makeVillagerPortrait(key) {
+  const st = VILLAGER_STYLE[key];
+  const c = document.createElement('canvas'); c.width = 128; c.height = 192;
+  const g = c.getContext('2d');
+  const rect = (color,x,y,w,h) => {g.fillStyle=color; g.fillRect(x,y,w,h);};
+  // Pixel-art shapes are distinct but share a scale and a grounded sole.
+  rect('#493831',35,170,23,9); rect('#493831',70,170,23,9);
+  rect('#554c49',38,150,20,21); rect('#554c49',70,150,20,21);
+  rect(st.coat,27,102,74,53); rect(st.coat,17,106,12,37); rect(st.coat,99,106,12,37);
+  rect('#f2c7a4',18,139,11,10); rect('#f2c7a4',99,139,11,10);
+  rect(st.hair,30,49,68,58); rect('#f2c7a4',36,57,56,48);
+  rect(st.hair,31,52,66,15); rect('#43332f',48,78,5,7); rect('#43332f',75,78,5,7);
+  rect('#ce8b7f',47,93,7,3); rect('#ce8b7f',74,93,7,3);
+  rect(st.hat,31,43,66,13); rect(st.hat,41,28,46,20); rect('#f1dfae',27,53,74,5);
+  if(st.prop==='book'){rect('#e8d7ae',67,119,28,25);rect('#a95f54',64,116,27,24);rect('#f7e9ca',68,120,20,2)}
+  if(st.prop==='quill'){rect('#f9efdb',71,115,4,28);rect('#e8dbe7',75,110,5,17);rect('#403b4e',61,137,17,5)}
+  if(st.prop==='cup'){rect('#fff0d4',69,123,19,16);rect('#8e5a44',72,126,13,3);rect('#fff0d4',87,126,5,8)}
+  if(st.prop==='parcel'){rect('#d9ac76',65,120,27,23);rect('#9e7250',77,120,3,23);rect('#9e7250',65,130,27,3)}
+  if(st.prop==='flower'){rect('#4e8d55',77,119,4,27);rect('#f2b8bd',70,112,7,7);rect('#f2b8bd',79,112,7,7);rect('#edcf5c',76,115,5,5)}
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
+  t.magFilter=THREE.NearestFilter; t.minFilter=THREE.NearestFilter;
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:t, transparent:true, depthWrite:false}));
+  sprite.scale.set(1.35,2.05,1); sprite.position.y=.14; sprite.userData.villagerPortrait = true;
+  return sprite;
+}
+
 function createNPC(key) {
   const def = NPC_DEFS[key];
   const pos = def.position[currentMap];
@@ -529,6 +597,10 @@ function createNPC(key) {
   const geo = new THREE.BoxGeometry(0.8, 1.6, 0.8);
   const mat = new THREE.MeshStandardMaterial({ color: def.color });
   const mesh = new THREE.Mesh(geo, mat);
+  // Keep the original collider, location and npcKey; alter appearance only.
+  mat.visible = false;
+  const portrait = makeVillagerPortrait(key);
+  mesh.add(portrait);
   mesh.position.set(pos[0], 0.8, pos[1]);
   mesh.userData = { npcKey: key };
   scene.add(mesh);
@@ -1031,7 +1103,9 @@ function getCollidables() {
       const isNPC = Object.values(npcMeshes).includes(child);
       const isBS = child === bookshelfFurniture && bookshelfBlocking;
       const isBld = child.userData?.type === 'building';
-      if (isWall || isPortal || isNPC || isBS || isBld) collidables.push(child);
+      if (isWall || isPortal || isBS || isBld) collidables.push(child);
+      // A villager's visual sprite is wider than the original invisible collider.
+      if (isNPC) collidables.push({isVillagerCollider:true, mesh:child});
     }
   });
   return collidables;
@@ -1039,7 +1113,12 @@ function getCollidables() {
 
 function checkCollision(x, z) {
   const pb = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, player.position.y, z), new THREE.Vector3(0.8, 1.6, 0.8));
-  for (const obj of getCollidables()) if (pb.intersectsBox(new THREE.Box3().setFromObject(obj))) return true;
+  for (const obj of getCollidables()) {
+    const bounds = obj.isVillagerCollider
+      ? new THREE.Box3().setFromCenterAndSize(obj.mesh.position, new THREE.Vector3(0.8,1.6,0.8))
+      : new THREE.Box3().setFromObject(obj);
+    if (pb.intersectsBox(bounds)) return true;
+  }
   return false;
 }
 
@@ -1484,7 +1563,8 @@ if (!addToInventory('legendary_book')) { uiHint.textContent = inventory.some(s =
     legendaryBookObj.position.y=0.5+Math.sin(Date.now()*0.003)*0.2;
   }
 
-  for (const m of Object.values(npcMeshes)) m.position.y=0.8+Math.sin(Date.now()*0.002+m.position.x)*0.1;
+  updatePlayerAppearance(performance.now(), isMoving && !isDialogueActive && !duelActive && !isBookshelfOpen && !isShopOpen);
+  for (const m of Object.values(npcMeshes)) m.position.y=0.8;
   for (const item of itemMeshes) if (!item.userData.collected) item.position.y=0.4+Math.sin(Date.now()*0.004+item.position.x)*0.15;
   for (const g of goldDrops) if (!g.userData.collected) g.position.y=0.3+Math.sin(Date.now()*0.005+g.position.x)*0.1;
 
@@ -1494,5 +1574,5 @@ if (!addToInventory('legendary_book')) { uiHint.textContent = inventory.some(s =
 }
 
 animate();
-;const firstAdventure={stage:'pot',completed:false};const adventureMeshes=[];let adventureNear=null,adventureTalking=false;function adventureObject(x,z,emoji,key,name){const m=new THREE.Mesh(new THREE.BoxGeometry(.45,.55,.45),new THREE.MeshStandardMaterial({color:0x8e765d}));m.position.set(x,.3,z);m.userData.adventureKey=key;m.userData.adventureName=name;scene.add(m);createEmojiLabel(m,emoji,.65);adventureMeshes.push(m)}function adventureVillage(){adventureMeshes.length=0;for(const [x,z,e] of [[-8,-8,'🌻'],[-7,-8,'🌷'],[-6,-8,'🌼'],[-5,-8,'🌹'],[-4,-8,'🌺'],[-3,-8,'🌸'],[-8,-7,'🌼'],[-7,-7,'🌹'],[-6,-7,'🌻'],[-5,-7,'🌷'],[-4,-7,'🌺'],[-8,-6,'🌸'],[-7,-6,'🌼'],[-6,-6,'🌹']])adventureObject(x,z,e,null,null);adventureObject(-5,-6,'🧑‍🌾','matthew','매튜');adventureObject(-4,-6,'🪴','pot','화분');if(firstAdventure.stage==='return'){firstAdventure.stage='done';firstAdventure.completed=true;uiHint.textContent='🌸 꽃과 마음을 전하고 마을로 돌아왔다!'}adventureQuest()}function adventureCave(){adventureMeshes.length=0;adventureObject(-4,2,'🕯️','geul','그을');adventureObject(1,-2,'📖','book','비밀의 화원');adventureQuest()}function adventureQuest(){const steps={pot:'매튜에게 화분 받기',water:'화분에 물 주기',flower:'매튜에게 말린 꽃과 부탁 받기',cave:'동굴에서 그을 만나기',book:'책에 꽃과 마음 전하기',return:'마을로 돌아가기',done:'꽃과 마음을 전하고 마을로 귀환'};const old=document.getElementById('first-adventure');if(old)old.remove();const entry=document.createElement('div');entry.id='first-adventure';entry.className='quest-entry';entry.textContent=(firstAdventure.completed?'✅ ':'🌱 첫 모험: ')+steps[firstAdventure.stage];uiQuestLog.appendChild(entry)}function adventureInteract(){if(adventureTalking){adventureTalking=false;uiDialogueBox.style.display='none';return true}if(!adventureNear||isDialogueActive||duelActive||isBookshelfOpen||isShopOpen)return false;const key=adventureNear.userData.adventureKey;let text='';if(key==='matthew'){if(firstAdventure.stage==='pot'){firstAdventure.stage='water';text='어서 와! 이 화분을 네게 줄게. 여기서 물을 주며 돌봐 줄래?'}else if(firstAdventure.stage==='water')text='화분에 다가가 E를 눌러 물을 주렴.';else if(firstAdventure.stage==='flower'){firstAdventure.stage='cave';text='고마워! 이 말린 꽃을 받아 줘. 동굴의 《비밀의 화원》에 내 마음을 전해 줄 수 있겠니?'}else text=firstAdventure.completed?'돌아왔구나! 꽃과 마음을 전해 줘서 고마워.':'동굴에서 책에 꽃과 마음을 전해 줘.'}else if(key==='pot'){if(firstAdventure.stage==='water'){firstAdventure.stage='flower';text='💧 화분에 물을 주었다. 매튜에게 돌아가자!'}else text=firstAdventure.stage==='pot'?'먼저 매튜와 이야기하자.':'정성껏 물을 준 화분이다.'}else if(key==='geul'){if(firstAdventure.stage==='cave'){firstAdventure.stage='book';text='안녕, 나는 그을이야. 《비밀의 화원》은 동굴 안에 있어. 꽃과 마음을 전해 줘.'}else text='동굴은 다시 찾아와도 돼. 조심해서 탐험해.'}else if(key==='book'){if(firstAdventure.stage==='book'){firstAdventure.stage='return';text='🌸 말린 꽃을 책갈피에 놓고 매튜의 따뜻한 마음을 전했다. 이제 마을로 돌아가자.'}else text=firstAdventure.stage==='cave'?'책을 살펴보기 전에 그을을 만나자.':'《비밀의 화원》이 조용히 빛난다.'}adventureTalking=true;isMoving=false;targetMarker.visible=false;uiNpcName.textContent=adventureNear.userData.adventureName;uiDialogueText.textContent=text;uiContinueHint.textContent='E 키: 닫기';uiDialogueBox.style.display='block';adventureQuest();return true}const originalBuildVillage=buildVillage;buildVillage=function(){originalBuildVillage();adventureVillage()};const originalBuildCave=buildCave;buildCave=function(){originalBuildCave();adventureCave()};const originalBuildHouse=buildHouse;buildHouse=function(){adventureMeshes.length=0;originalBuildHouse();adventureQuest()};const originalUpdateQuestUI=updateQuestUI;updateQuestUI=function(){originalUpdateQuestUI();adventureQuest()};window.addEventListener('keydown',event=>{if((event.key==='e'||event.key==='E')&&adventureInteract()){event.stopImmediatePropagation();event.preventDefault()}},true);function adventureFrame(){requestAnimationFrame(adventureFrame);adventureNear=null;let best=1.7;for(const mesh of adventureMeshes){if(!mesh.userData.adventureKey)continue;const distance=player.position.distanceTo(mesh.position);if(distance<best){best=distance;adventureNear=mesh}}if(adventureNear&&!adventureTalking&&!isDialogueActive&&!duelActive&&!isBookshelfOpen&&!isShopOpen){uiInteractPrompt.style.display='block';uiInteractPrompt.textContent='E 키: '+adventureNear.userData.adventureName+'와 상호작용'}}adventureVillage();adventureFrame();
+;const firstAdventure={stage:'pot',completed:false};const adventureMeshes=[];let adventureNear=null,adventureTalking=false;function adventureObject(x,z,emoji,key,name){const m=new THREE.Mesh(new THREE.BoxGeometry(.45,.55,.45),new THREE.MeshStandardMaterial({color:0x8e765d}));m.position.set(x,.3,z);m.userData.adventureKey=key;m.userData.adventureName=name;if(key==='matthew'){m.material.visible=false;const portrait=makeVillagerPortrait('matthew');portrait.scale.set(1.4,2.3,1);portrait.position.y=.5;m.add(portrait)}scene.add(m);createEmojiLabel(m,emoji,.65);adventureMeshes.push(m)}function adventureVillage(){adventureMeshes.length=0;for(const [x,z,e] of [[-8,-8,'🌻'],[-7,-8,'🌷'],[-6,-8,'🌼'],[-5,-8,'🌹'],[-4,-8,'🌺'],[-3,-8,'🌸'],[-8,-7,'🌼'],[-7,-7,'🌹'],[-6,-7,'🌻'],[-5,-7,'🌷'],[-4,-7,'🌺'],[-8,-6,'🌸'],[-7,-6,'🌼'],[-6,-6,'🌹']])adventureObject(x,z,e,null,null);adventureObject(-5,-6,'🧑‍🌾','matthew','매튜');adventureObject(-4,-6,'🪴','pot','화분');if(firstAdventure.stage==='return'){firstAdventure.stage='done';firstAdventure.completed=true;uiHint.textContent='🌸 꽃과 마음을 전하고 마을로 돌아왔다!'}adventureQuest()}function adventureCave(){adventureMeshes.length=0;adventureObject(-4,2,'🕯️','geul','그을');adventureObject(1,-2,'📖','book','비밀의 화원');adventureQuest()}function adventureQuest(){const steps={pot:'매튜에게 화분 받기',water:'화분에 물 주기',flower:'매튜에게 말린 꽃과 부탁 받기',cave:'동굴에서 그을 만나기',book:'책에 꽃과 마음 전하기',return:'마을로 돌아가기',done:'꽃과 마음을 전하고 마을로 귀환'};const old=document.getElementById('first-adventure');if(old)old.remove();const entry=document.createElement('div');entry.id='first-adventure';entry.className='quest-entry';entry.textContent=(firstAdventure.completed?'✅ ':'🌱 첫 모험: ')+steps[firstAdventure.stage];uiQuestLog.appendChild(entry)}function adventureInteract(){if(adventureTalking){adventureTalking=false;uiDialogueBox.style.display='none';return true}if(!adventureNear||isDialogueActive||duelActive||isBookshelfOpen||isShopOpen)return false;const key=adventureNear.userData.adventureKey;let text='';if(key==='matthew'){if(firstAdventure.stage==='pot'){firstAdventure.stage='water';text='어서 와! 이 화분을 네게 줄게. 여기서 물을 주며 돌봐 줄래?'}else if(firstAdventure.stage==='water')text='화분에 다가가 E를 눌러 물을 주렴.';else if(firstAdventure.stage==='flower'){firstAdventure.stage='cave';text='고마워! 이 말린 꽃을 받아 줘. 동굴의 《비밀의 화원》에 내 마음을 전해 줄 수 있겠니?'}else text=firstAdventure.completed?'돌아왔구나! 꽃과 마음을 전해 줘서 고마워.':'동굴에서 책에 꽃과 마음을 전해 줘.'}else if(key==='pot'){if(firstAdventure.stage==='water'){firstAdventure.stage='flower';text='💧 화분에 물을 주었다. 매튜에게 돌아가자!'}else text=firstAdventure.stage==='pot'?'먼저 매튜와 이야기하자.':'정성껏 물을 준 화분이다.'}else if(key==='geul'){if(firstAdventure.stage==='cave'){firstAdventure.stage='book';text='안녕, 나는 그을이야. 《비밀의 화원》은 동굴 안에 있어. 꽃과 마음을 전해 줘.'}else text='동굴은 다시 찾아와도 돼. 조심해서 탐험해.'}else if(key==='book'){if(firstAdventure.stage==='book'){firstAdventure.stage='return';text='🌸 말린 꽃을 책갈피에 놓고 매튜의 따뜻한 마음을 전했다. 이제 마을로 돌아가자.'}else text=firstAdventure.stage==='cave'?'책을 살펴보기 전에 그을을 만나자.':'《비밀의 화원》이 조용히 빛난다.'}adventureTalking=true;isMoving=false;targetMarker.visible=false;uiNpcName.textContent=adventureNear.userData.adventureName;uiDialogueText.textContent=text;uiContinueHint.textContent='E 키: 닫기';uiDialogueBox.style.display='block';adventureQuest();return true}const originalBuildVillage=buildVillage;buildVillage=function(){originalBuildVillage();adventureVillage()};const originalBuildCave=buildCave;buildCave=function(){originalBuildCave();adventureCave()};const originalBuildHouse=buildHouse;buildHouse=function(){adventureMeshes.length=0;originalBuildHouse();adventureQuest()};const originalUpdateQuestUI=updateQuestUI;updateQuestUI=function(){originalUpdateQuestUI();adventureQuest()};window.addEventListener('keydown',event=>{if((event.key==='e'||event.key==='E')&&adventureInteract()){event.stopImmediatePropagation();event.preventDefault()}},true);function adventureFrame(){requestAnimationFrame(adventureFrame);adventureNear=null;let best=1.7;for(const mesh of adventureMeshes){if(!mesh.userData.adventureKey)continue;const distance=player.position.distanceTo(mesh.position);if(distance<best){best=distance;adventureNear=mesh}}if(adventureNear&&!adventureTalking&&!isDialogueActive&&!duelActive&&!isBookshelfOpen&&!isShopOpen){uiInteractPrompt.style.display='block';uiInteractPrompt.textContent='E 키: '+adventureNear.userData.adventureName+'와 상호작용'}}adventureVillage();adventureFrame();
 ;import('./drafts/matthewStory.mjs').then(({createMatthewStory,advanceMatthewStory})=>{let story=createMatthewStory();let pending=[];const labels={meet:'매튜 만나기',water:'화분에 물 주기',talkAfterWatering:'매튜와 다시 이야기하기',findGeul:'동굴에서 그을 만나기',faceGeul:'그을과의 전투 준비 중',meetBook:'책에게 마음 전하기',returnToVillage:'마을로 돌아가기',reunion:'매튜와 재회하기',complete:'매튜와 재회 완료'};function showStory(){const old=document.getElementById('first-adventure');if(old)old.remove();const entry=document.createElement('div');entry.id='first-adventure';entry.className='quest-entry';entry.textContent=(story.stage==='complete'?'✅ ':'🌱 첫 모험: ')+labels[story.stage];uiQuestLog.appendChild(entry)}function step(action){const result=advanceMatthewStory(story,action);story=result.state;showStory();return result.dialogue}function say(lines,name){if(!lines.length)return;pending=lines.slice();adventureTalking=true;isMoving=false;targetMarker.visible=false;uiNpcName.textContent=name;uiDialogueText.textContent=pending.shift();uiContinueHint.textContent='E 키: 계속';uiDialogueBox.style.display='block'}adventureQuest=showStory;adventureInteract=function(){if(adventureTalking){if(pending.length){uiDialogueText.textContent=pending.shift()}else{adventureTalking=false;uiDialogueBox.style.display='none'}return true}if(!adventureNear||isDialogueActive||duelActive||isBookshelfOpen||isShopOpen||pendingQuest)return false;const key=adventureNear.userData.adventureKey;let lines=[];if(key==='matthew'){if(story.stage==='meet')lines=step('MEET_MATTHEW');else if(story.stage==='talkAfterWatering')lines=step('TALK_AFTER_WATERING');else if(story.stage==='reunion')lines=step('MATTHEW_REUNION');else lines=[story.stage==='water'?'화분에 물을 주고 다시 와 줘.':story.stage==='complete'?'책의 자리를 계속 지켜 둘게.':'동굴에 있는 책에게 내 마음을 전해 줘.']}else if(key==='pot'){lines=story.stage==='water'?step('WATER_POT'):[story.stage==='meet'?'먼저 매튜와 이야기하자.':'매튜의 화분이다.']}else if(key==='geul'){lines=story.stage==='findGeul'?step('MEET_GEUL'):[story.stage==='faceGeul'?'그을과의 전투는 아직 준비 중이다.':story.geulDefeated?'책에게 마음을 전해 봐.':'매튜의 부탁을 먼저 들어 보자.']}else if(key==='book'){lines=story.stage==='meetBook'?step('MEET_BOOK'):[story.stage==='faceGeul'?'그을과의 전투를 먼저 마쳐야 한다.':'아직 책에게 전할 때가 아니다.']}else if(key==='shelf'){lines=[story.bookReturned?'《비밀의 화원》이 스스로 돌아와 책꽂이에 꽂혀 있다.':'책 한 권의 빈자리가 남은 책꽂이다.']}say(lines,adventureNear.userData.adventureName);return true};const oldVillage=adventureVillage;adventureVillage=function(){oldVillage();if(story.stage==='returnToVillage'){const lines=step('RETURN_TO_VILLAGE');say(lines,'책꽂이')}adventureObject(-3,-6,story.bookReturned?'📚':'📖','shelf','매튜의 책꽂이');showStory()};if(currentMap==='village'){adventureObject(-3,-6,'📖','shelf','매튜의 책꽂이')}showStory();},()=>{uiHint.textContent='매튜 이야기 모듈을 불러오지 못했습니다.'});
