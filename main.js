@@ -1618,17 +1618,18 @@ function animate() {
   }
   if (currentMap==='house') { checkNearBookshelfFurniture(); uiBookshelfPrompt.style.display=nearBookshelfFurniture?'block':'none'; }
 
+    let routeChangedThisFrame = false;
     if (routeTransitionLocked && activeRoutePortals.every(r => player.position.distanceTo(r.portal.position) > 1.7)) routeTransitionLocked = false;
     if (!routeTransitionLocked) {
       const route = activeRoutePortals.find(r => player.position.distanceTo(r.portal.position) < 1.5);
-      if (route) travelRoute(route);
+      if (route) { travelRoute(route); routeChangedThisFrame = true; }
     }
 
-  if (currentMap==='village') {
+  if (!routeChangedThisFrame && currentMap==='village') {
     if (player.position.distanceTo(villagePortal.position)<1.5) { currentMap='cave'; buildCave(); }
     if (player.position.distanceTo(housePortal.position)<1.5) { currentMap='house'; buildHouse(); }
   } else if (currentMap==='cave') {
-    if (player.position.distanceTo(cavePortal.position)<1.5) { currentMap='village'; buildVillage(); }
+    if (!routeChangedThisFrame && player.position.distanceTo(cavePortal.position)<1.5) { currentMap='village'; buildVillage(); }
     if (player.position.distanceTo(legendaryBookObj.position)<1&&!legendaryBookObj.userData.collected) {
       // 보스를 처치해야만 획득 가능
       if (questState.bossDefeated) {
@@ -1642,7 +1643,7 @@ if (!addToInventory('legendary_book')) { uiHint.textContent = inventory.some(s =
         uiHint.textContent='🔒 보스를 먼저 물리쳐야 전설의 책을 얻을 수 있다!';
       }
     }
-  } else if (currentMap==='house') {
+  } else if (!routeChangedThisFrame && currentMap==='house') {
     if (player.position.distanceTo(housePortal.position)<1.5) { currentMap='village'; buildVillage(); }
   }
 
