@@ -250,7 +250,7 @@ const NPC_DEFS = {
     position: { village: [4, -4], cave: null, house: null },
     color: COLORS.npc.bookseller,
     dialogues: {
-      intro: ['어서오세요, 여행객!', '부흐링 마을 서점에 오신 걸 환영합니다.', '전설의 책이라고요? 흠...听说过 그런 책이 있죠.'],
+      intro: ['어서오세요, 여행객!', '부흐링 마을 서점에 오신 걸 환영합니다.', '전설의 책이라고요? 흠...들어본 적 있어요. 그런 책이 있죠.'],
       afterWin: ['책 사냥꾼을 이기셨다고요? 대단하세요!', '집에서 책을 관리해보세요.']
     }
   },
