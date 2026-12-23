@@ -319,6 +319,8 @@ const SHOP_DEFS = {
 // 게임 상태
 // ============================================================
 let currentMap = 'village';
+let activeRoutePortals = [];
+let routeTransitionLocked = false;
 let gameWon = false;
 let playerHP = 100;
 let playerGold = 30;
@@ -514,6 +516,7 @@ const makePath = createTileMesh(tileGeo, pathTex);
 const makeWall = createWallMesh(wallGeo, wallTex);
 
 function clearMap() {
+  activeRoutePortals = [];
   emojiLabels.length = 0;
   overlayDiv.innerHTML = '';
 
@@ -695,6 +698,8 @@ function buildVillage() {
   scene.add(housePortal);
   createEmojiLabel(housePortal, '🏠', 2);
 
+  addRoutePortal(0, -8, 'cave2', 0, 6, '동굴 2');
+
   createNPC('hunter');
   createNPC('bookseller');
   createNPC('writer');
@@ -732,6 +737,8 @@ function buildCave() {   clearMap();
   scene.add(cavePortal);
   createEmojiLabel(cavePortal, '🕳️', 2);
 
+  addRoutePortal(6, -7, 'cave2', -6, 0, '동굴 2');
+
   createBookshelfFurniture(2, 0);
   bookshelfBlocking = true;
 
@@ -763,6 +770,70 @@ function buildCave() {   clearMap();
     questState.enteredCave = true;
     checkQuestProgress();
   }
+}
+
+// A route is local to each map; paired exits lead back to the same doorway.
+function addRoutePortal(x, z, destination, spawnX, spawnZ, label) {
+  const portal = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3, 0.3), portalMat.clone());
+  portal.position.set(x, 1.5, z);
+  portal.userData.routePortal = true;
+  scene.add(portal);
+  createEmojiLabel(portal, '🚪', 2);
+  activeRoutePortals.push({ portal, destination, spawnX, spawnZ, label });
+}
+
+function buildRouteArea(id) {
+  clearMap();
+  const seaside = id === 'seaside';
+  scene.background = new THREE.Color(seaside ? 0x9dd9e8 : 0x303443);
+  const tile = createTileMesh(tileGeo, seaside ? undefined : caveFloorTex);
+  for (let x = -10; x < 10; x++) for (let z = -10; z < 10; z++) {
+    if (seaside) makeTile(x, z); else tile(x, z);
+  }
+  if (seaside) {
+    for (let x = -9; x <= 9; x++) makePath(x, 0);
+    addRoutePortal(-8, 0, 'cave4', 6, 0, '동굴 4');
+  } else {
+    for (let i = -9; i <= 9; i++) {
+      if (Math.abs(i) > 1) { makeWall(-8, i); makeWall(8, i); }
+      if (Math.abs(i) > 1) { makeWall(i, -8); makeWall(i, 8); }
+    }
+    if (id === 'cave2') {
+      addRoutePortal(-8, 0, 'cave', 6, -5, '동굴 1');
+      addRoutePortal(0, 8, 'village', 0, -6, '기본 마을');
+      addRoutePortal(8, 0, 'cave3', -6, 0, '동굴 3');
+      for (let z = -6; z <= 5; z++) if (Math.abs(z + 3) > 1) makeWall(-2, z);
+      for (let z = -5; z <= 6; z++) if (Math.abs(z - 3) > 1) makeWall(3, z);
+    } else if (id === 'cave3') {
+      addRoutePortal(-8, 0, 'cave2', 6, 0, '동굴 2');
+      addRoutePortal(8, 0, 'cave4', -6, 0, '동굴 4');
+      for (let z = -6; z <= 6; z++) if (Math.abs(z - 3) > 1) makeWall(-2, z);
+      for (let z = -6; z <= 6; z++) if (Math.abs(z + 3) > 1) makeWall(3, z);
+    } else {
+      addRoutePortal(-8, 0, 'cave3', 6, 0, '동굴 3');
+      addRoutePortal(8, 0, 'seaside', -6, 0, '바닷가 마을');
+      for (let z = -6; z <= 6; z++) if (Math.abs(z + 3) > 1) makeWall(-2, z);
+      for (let z = -6; z <= 6; z++) if (Math.abs(z - 3) > 1) makeWall(3, z);
+    }
+  }
+  player.position.set(0, 0.8, 0);
+  uiMapTitle.textContent = seaside ? '바닷가 마을' : `미로 동굴 ${id.slice(-1)}`;
+  uiHint.textContent = '이동: 방향키 또는 클릭 | 문에 가까이 가면 이동';
+  uiAttackHint.style.display = 'block';
+  uiEnemyWarning.style.display = 'none';
+  uiBookshelfPrompt.style.display = 'none';
+  uiInteractPrompt.style.display = 'none';
+}
+
+function travelRoute(route) {
+  routeTransitionLocked = true;
+  isMoving = false;
+  targetMarker.visible = false;
+  currentMap = route.destination;
+  if (currentMap === 'village') buildVillage();
+  else if (currentMap === 'cave') buildCave();
+  else buildRouteArea(currentMap);
+  player.position.set(route.spawnX, 0.8, route.spawnZ);
 }
 
 function buildHouse() {
@@ -1106,7 +1177,7 @@ function getCollidables() {
       const isNPC = Object.values(npcMeshes).includes(child);
       const isBS = child === bookshelfFurniture && bookshelfBlocking;
       const isBld = child.userData?.type === 'building';
-      if (isWall || isPortal || isBS || isBld) collidables.push(child);
+      if (isWall || isBS || isBld) collidables.push(child);
       // A villager's visual sprite is wider than the original invisible collider.
       if (isNPC) collidables.push({isVillagerCollider:true, mesh:child});
     }
@@ -1546,6 +1617,12 @@ function animate() {
     checkQuestProgress();
   }
   if (currentMap==='house') { checkNearBookshelfFurniture(); uiBookshelfPrompt.style.display=nearBookshelfFurniture?'block':'none'; }
+
+    if (routeTransitionLocked && activeRoutePortals.every(r => player.position.distanceTo(r.portal.position) > 1.7)) routeTransitionLocked = false;
+    if (!routeTransitionLocked) {
+      const route = activeRoutePortals.find(r => player.position.distanceTo(r.portal.position) < 1.5);
+      if (route) travelRoute(route);
+    }
 
   if (currentMap==='village') {
     if (player.position.distanceTo(villagePortal.position)<1.5) { currentMap='cave'; buildCave(); }
