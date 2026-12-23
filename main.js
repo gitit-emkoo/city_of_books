@@ -718,8 +718,11 @@ function buildCave() {   clearMap();
 
   const caveWalls = [];
   for (let i = -10; i < 10; i++) caveWalls.push([i,-8],[i,8],[-8,i],[8,i]);
-  const doorIdx = caveWalls.findIndex(([x,z]) => x===-8 && z===0);
-  caveWalls.splice(doorIdx, 1);
+  // Leave a three-tile opening for the player collision box.
+  for (let i = caveWalls.length - 1; i >= 0; i--) {
+    const [x, z] = caveWalls[i];
+    if (x === -8 && Math.abs(z) <= 1) caveWalls.splice(i, 1);
+  }
   caveWalls.forEach(([x,z]) => makeWall(x, z));
 
   [[-4,-4],[-4,-3],[-4,-2],[0,3],[0,4],[0,5],[3,-5],[3,-4],[3,-3]]
@@ -1111,7 +1114,13 @@ function getCollidables() {
   return collidables;
 }
 
+// Village tiles span -10.5..9.5; keep the player center inside with a margin.
+// Portals at x = +/-8 remain reachable without opening the outer boundary.
+function outsideVillage(x, z) {
+    return currentMap === 'village' && (x < -10.1 || x > 9.1 || z < -10.1 || z > 9.1);
+}
 function checkCollision(x, z) {
+    if (outsideVillage(x, z)) return true;
   const pb = new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(x, player.position.y, z), new THREE.Vector3(0.8, 1.6, 0.8));
   for (const obj of getCollidables()) {
     const bounds = obj.isVillagerCollider
@@ -1513,7 +1522,7 @@ function animate() {
       const screenUp = -(dx+dz);
       walkDirection = (Math.round(Math.atan2(screenX, -screenUp)/(Math.PI/4))+8)%8;
     }
-    if (dist<0.1) { player.position.x=targetX; player.position.z=targetZ; isMoving=false; targetMarker.visible=false; }
+    if (dist<0.1) { if (!checkCollision(targetX, targetZ)) { player.position.x=targetX; player.position.z=targetZ; } isMoving=false; targetMarker.visible=false; }
     else {
       const mx=(dx/dist)*playerSpeed;
       const mz=(dz/dist)*playerSpeed;
