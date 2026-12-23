@@ -685,7 +685,7 @@ function buildVillage() {
 
   createBuilding(4, -4, 2, 1.5, COLORS.building.bookstore, 'bookstore', '📚');
   createBuilding(2, 5, 2, 1.5, COLORS.building.cafe, 'cafe', '☕');
-  createBuilding(6, 5, 2, 1.5, COLORS.building.general, 'general', '🏪');
+  createBuilding(6, 5, 2, 1.5, COLORS.building.general, 'generalStore', '🏪');
 
   villagePortal.position.set(8, 1.5, 0);
   scene.add(villagePortal);
@@ -1473,9 +1473,11 @@ window.addEventListener('keydown', (event) => {
     if (isBookshelfOpen) { closeBookshelfUI(); return; }
     if (isDialogueActive&&nearNpcKey) { advanceDialogue(nearNpcKey); return; }
     if (nearBookshelfFurniture&&currentMap==='house') { openBookshelfUI(); return; }
-    if (nearBuilding) { openShop(nearBuilding); return; }
+    // Overlapping shopkeepers use E for conversation and F for their shop.
     if (nearNpcKey&&!isDialogueActive&&!duelActive) { startDialogue(nearNpcKey); return; }
+    if (nearBuilding) { openShop(nearBuilding); return; }
   }
+  if ((event.key==='f'||event.key==='F') && currentMap==='village' && nearBuilding && !isDialogueActive && !duelActive && !isBookshelfOpen && !isShopOpen) { openShop(nearBuilding); return; }
   if (event.key===' ') {
     event.preventDefault();
     if (!isDialogueActive&&!duelActive&&!isBookshelfOpen&&!isShopOpen) {
@@ -1523,7 +1525,7 @@ function animate() {
   }
 
   if (!isDialogueActive&&!duelActive&&!isBookshelfOpen&&!isShopOpen) {
-    if (currentMap==='village') { checkNearNPC(); checkNearBuilding(); uiInteractPrompt.style.display=(nearNpcKey||nearBuilding)?'block':'none'; }
+    if (currentMap==='village') { checkNearNPC(); checkNearBuilding(); uiInteractPrompt.style.display=(nearNpcKey||nearBuilding)?'block':'none'; uiInteractPrompt.textContent=nearNpcKey&&nearBuilding?'E: 대화 | F: 상점':nearNpcKey?'E: 대화':nearBuilding?'E: 상점':''; }
   }
 
   if (currentMap==='cave') {
