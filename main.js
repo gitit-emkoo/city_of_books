@@ -810,6 +810,15 @@ function addRouteScenery(id) {
       box(x,z,0.25,0.18,1.4,0x5c9d68,1.87);
     }
     box(-5,8,1.7,0.25,0.6,0x986a4c,0.38); box(-5,8,0.12,1.1,0.12,0xe6dfc4,0.9);
+        // Decorative reading chair on the southern sand; no collision or interaction.
+        const chairX = -2, chairZ = 5;
+        const wood = 0x8a6047, cushion = 0xe8d8b5;
+        box(chairX, chairZ, 0.9, 0.14, 0.8, wood, 0.65);
+        box(chairX, chairZ, 0.74, 0.08, 0.64, cushion, 0.76);
+        box(chairX, chairZ - 0.36, 0.9, 0.85, 0.12, wood, 1.05);
+        for (const dx of [-0.34, 0.34]) for (const dz of [-0.28, 0.28]) {
+            box(chairX + dx, chairZ + dz, 0.12, 0.45, 0.12, wood, 0.435);
+        }
   } else {
     // Individual cave chambers: colored stone, mineral seams and crystals.
     const palette = id === 'cave2' ? [0x574d60,0x89719c] : id === 'cave3' ? [0x435765,0x5d9caa] : [0x5c5146,0xd5ac62];
