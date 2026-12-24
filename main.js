@@ -782,6 +782,48 @@ function addRoutePortal(x, z, destination, spawnX, spawnZ, label) {
   activeRoutePortals.push({ portal, destination, spawnX, spawnZ, label });
 }
 
+// Route scenery is decorative: it never participates in collision or portal logic.
+function addRouteScenery(id) {
+  const box = (x, z, w, h, d, color, y = h / 2 + 0.21) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color }));
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    return mesh;
+  };
+  const tile = (x, z, color) => box(x, z, 0.98, 0.025, 0.98, color, 0.213);
+  if (id === 'seaside') {
+    // Water and beach form the south shore; the central road stays clear.
+    for (let x = -10; x < 10; x++) for (let z = 4; z < 10; z++) {
+      tile(x, z, z >= 7 ? ((x + z) % 3 ? 0x4fabc0 : 0x75c9d2) : 0xe8d39b);
+    }
+    for (let x = -9; x <= 9; x += 3) box(x, 6.45, 1.4, 0.025, 0.08, 0xe2f7ed, 0.24);
+    // Cottages, a pier, palms and boats make this a distinct coastal village.
+    for (const [x,z,c] of [[-5,-5,0xf0d7b0],[0,-6,0xf4e6c8],[5,-5,0xd8c8a6]]) {
+      box(x,z,2.1,1.7,1.7,c); box(x,z,2.4,0.3,2.0,0x9d6050,2.06);
+      box(x,z+0.87,0.48,0.85,0.06,0x775444,0.64);
+      box(x-0.65,z+0.88,0.38,0.38,0.06,0x78b3c3,1.3);
+    }
+    for (let z = 4; z <= 8; z++) box(6,z,1.2,0.12,0.9,0xa97a4c,0.3);
+    for (const [x,z] of [[-7,4],[-3,5],[3,4]]) {
+      box(x,z,0.22,1.6,0.22,0x8e7148,1.0);
+      box(x,z,1.4,0.18,0.25,0x4d8b60,1.85);
+      box(x,z,0.25,0.18,1.4,0x5c9d68,1.87);
+    }
+    box(-5,8,1.7,0.25,0.6,0x986a4c,0.38); box(-5,8,0.12,1.1,0.12,0xe6dfc4,0.9);
+  } else {
+    // Individual cave chambers: colored stone, mineral seams and crystals.
+    const palette = id === 'cave2' ? [0x574d60,0x89719c] : id === 'cave3' ? [0x435765,0x5d9caa] : [0x5c5146,0xd5ac62];
+    for (let x = -9; x <= 9; x++) for (let z = -9; z <= 9; z++) {
+      if ((x * x + z * z + x * z + 99) % 11 === 0) tile(x,z,palette[0]);
+    }
+    for (const [x,z] of [[-6,-6],[-5,5],[0,-5],[0,6],[5,-5],[6,5]]) {
+      box(x,z,0.42,0.65,0.42,palette[1],0.55);
+      box(x+0.32,z+0.2,0.24,0.4,0.24,palette[1],0.42);
+    }
+    for (const [x,z] of [[-7,-3],[-7,3],[7,-3],[7,3]]) box(x,z,0.6,0.18,0.6,0x776f68,0.31);
+  }
+}
+
 function buildRouteArea(id) {
   clearMap();
   const seaside = id === 'seaside';
@@ -816,6 +858,7 @@ function buildRouteArea(id) {
       for (let z = -6; z <= 6; z++) if (Math.abs(z - 3) > 1) makeWall(3, z);
     }
   }
+  addRouteScenery(id);
   player.position.set(0, 0.8, 0);
   uiMapTitle.textContent = seaside ? '바닷가 마을' : `미로 동굴 ${id.slice(-1)}`;
   uiHint.textContent = '이동: 방향키 또는 클릭 | 문에 가까이 가면 이동';
