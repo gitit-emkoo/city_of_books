@@ -640,7 +640,7 @@ function createEnemy(x, z) {
   const mat = new THREE.MeshStandardMaterial({ color: COLORS.enemy, emissive: COLORS.enemy, emissiveIntensity: 0.4 });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, 0.6, z);
-  mesh.userData = { type: 'enemy', hp: 3, maxHp: 3, speed: 0.02, lastAttack: 0 };
+  mesh.userData = { type: 'enemy', hp: 3, maxHp: 3, speed: 0.02, lastAttack: 0, spawnX: x, spawnZ: z };
   scene.add(mesh);
   enemyMeshes.push(mesh);
   createEmojiLabel(mesh, '👾', 1);
@@ -1049,11 +1049,27 @@ function createBoss(x, z, kind = 'ink') {
   });
   bossMesh = new THREE.Mesh(geo, mat);
   bossMesh.position.set(x, 1.2, z);
-  bossMesh.userData = { type: 'boss', kind, hp: 20, maxHp: 20, speed: 0.03, lastAttack: 0, phase: 1 };
+  bossMesh.userData = { type: 'boss', kind, hp: 20, maxHp: 20, speed: 0.03, lastAttack: 0, phase: 1, spawnX: x, spawnZ: z };
   scene.add(bossMesh);
   createEmojiLabel(bossMesh, kind === 'geul' ? '⚔️' : '🐉', 2);
 
   uiHint.textContent = kind === 'geul' ? '⚔️ 책을 지키는 그을과 대결!' : '🐉 잉크 보스가 나타났다!';
+}
+
+// Return living pursuers to their authored spawn points on player defeat.
+// Preserve ordinary combat state; Geul retains its existing defeat reset. The three-second protection
+// still applies while the player chooses a direction.
+function resetPursuersAfterDefeat() {
+  for (const enemy of enemyMeshes) {
+    if (enemy.userData.hp > 0 && Number.isFinite(enemy.userData.spawnX) && Number.isFinite(enemy.userData.spawnZ)) {
+      enemy.position.x = enemy.userData.spawnX;
+      enemy.position.z = enemy.userData.spawnZ;
+    }
+  }
+  if (bossActive && bossMesh && bossMesh.userData.hp > 0 && Number.isFinite(bossMesh.userData.spawnX) && Number.isFinite(bossMesh.userData.spawnZ)) {
+    bossMesh.position.x = bossMesh.userData.spawnX;
+    bossMesh.position.z = bossMesh.userData.spawnZ;
+  }
 }
 
 function updateBoss() {
@@ -1086,6 +1102,7 @@ function updateBoss() {
     updateHealthUI();
     if (playerHP <= 0) {
       resetGeulAfterDefeat(bossActive, bossMesh.userData);
+      resetPursuersAfterDefeat();
       respawnProtectedUntil = now + 3000;
       playerHP = 50; updateHealthUI();
       player.position.set(-6, 0.8, 0);
@@ -1539,13 +1556,14 @@ function updateEnemies() {
     const dz = player.position.z-e.position.z;
     const dist = Math.sqrt(dx*dx+dz*dz);
     if (dist<nearestDist) nearestDist=dist;
-    if (dist<8) { e.position.x+=(dx/dist)*e.userData.speed; e.position.z+=(dz/dist)*e.userData.speed; }
+    if (dist>0 && dist<8) { e.position.x+=(dx/dist)*e.userData.speed; e.position.z+=(dz/dist)*e.userData.speed; }
     if (now >= respawnProtectedUntil && dist<1 && now-e.userData.lastAttack>2000) {
       playerHP -= 15;
       e.userData.lastAttack = now;
       updateHealthUI();
       if (playerHP<=0) {
         resetGeulAfterDefeat(bossActive, bossMesh?.userData);
+        resetPursuersAfterDefeat();
         respawnProtectedUntil = now + 3000;
         playerHP=50; updateHealthUI();
         player.position.set(-6,0.8,0); targetX=-6; targetZ=0; isMoving=false; targetMarker.visible=false;
