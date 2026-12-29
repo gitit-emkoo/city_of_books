@@ -345,6 +345,15 @@ scene.add(player);
 const walkTexture = new THREE.TextureLoader().load('./city_of_books_walk_8directions_atlas.png', () => {
   player.material.visible = false;
 });
+// The original front-walk frames occupy row 0 of this separate, unmodified atlas.
+// Other directions continue using the existing artwork and texture.
+let frontWalkReady = false;
+const frontWalkTexture = new THREE.TextureLoader().load('./city_of_books_walk_front_atlas.png', () => { frontWalkReady = true; });
+frontWalkTexture.colorSpace = THREE.SRGBColorSpace;
+frontWalkTexture.magFilter = THREE.NearestFilter;
+frontWalkTexture.minFilter = THREE.LinearFilter;
+frontWalkTexture.repeat.set(1/4, 1/8);
+
 // A separate, frame-aligned closed-eye image preserves the walking atlas.
 let blinkReady = false;
 const blinkTexture = new THREE.TextureLoader().load('./city_of_books_front_blink.png', () => { blinkReady = true; });
@@ -374,6 +383,8 @@ function showWalkFrame(direction, frame) {
   walkTexture.repeat.x = mirror ? -1/4 : 1/4;
   walkTexture.offset.x = (frame + (mirror ? 1 : 0))/4;
   walkTexture.offset.y = 1-(row+1)/8;
+  // Row zero in the restored atlas is the supplied four-frame front sheet.
+  frontWalkTexture.offset.set(frame / 4, 7 / 8);
 }
 showWalkFrame(0, 0);
 // The atlas has eight rows and four animation frames; mirrored views reuse
@@ -383,7 +394,7 @@ function updatePlayerAppearance(now, moving) {
     if (!walkFrameTime) walkFrameTime = now;
     if (now - walkFrameTime >= 140) {
       walkFrame = (walkFrame + Math.floor((now - walkFrameTime) / 140)) % 4;
-      walkFrameTime = now;
+      walkFrameTime += Math.floor((now - walkFrameTime) / 140) * 140;
     }
     blinkEnd = 0;
   } else {
@@ -396,7 +407,7 @@ function updatePlayerAppearance(now, moving) {
   }
   const blinking = !moving && walkDirection === 0 && blinkReady && now < blinkEnd;
   showWalkFrame(walkDirection, walkFrame);
-  const map = blinking ? blinkTexture : walkTexture;
+  const map = blinking ? blinkTexture : (moving && walkDirection === 0 && frontWalkReady ? frontWalkTexture : walkTexture);
   if (walkSprite.material.map !== map) {
     walkSprite.material.map = map;
     walkSprite.material.needsUpdate = true;
