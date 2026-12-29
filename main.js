@@ -345,8 +345,8 @@ scene.add(player);
 const walkTexture = new THREE.TextureLoader().load('./city_of_books_walk_8directions_atlas.png', () => {
   player.material.visible = false;
 });
-// The original front-walk frames occupy row 0 of this separate, unmodified atlas.
-// Other directions continue using the existing artwork and texture.
+// The selected unmodified atlas contains all eight directional rows.
+// While moving, use its rows directly: its opposite directions are already drawn.
 let frontWalkReady = false;
 const frontWalkTexture = new THREE.TextureLoader().load('./city_of_books_walk_front_atlas.png', () => { frontWalkReady = true; });
 frontWalkTexture.colorSpace = THREE.SRGBColorSpace;
@@ -383,12 +383,14 @@ function showWalkFrame(direction, frame) {
   walkTexture.repeat.x = mirror ? -1/4 : 1/4;
   walkTexture.offset.x = (frame + (mirror ? 1 : 0))/4;
   walkTexture.offset.y = 1-(row+1)/8;
-  // Row zero in the restored atlas is the supplied four-frame front sheet.
-  frontWalkTexture.offset.set(frame / 4, 7 / 8);
+  // Source rows are ordered front, 4, right, 2, back, 10, left, 8.
+  // Game directions increase from front toward screen-right: 0,1,2,3,4,5,6,7.
+  // These rows already contain the opposite views, so do not mirror again.
+  frontWalkTexture.repeat.x = 1 / 4;
+  frontWalkTexture.offset.set(frame / 4, 1 - (direction + 1) / 8);
 }
 showWalkFrame(0, 0);
-// The atlas has eight rows and four animation frames; mirrored views reuse
-// the selected right-facing art, rather than independently drawn left views.
+// Use the selected atlas for all walking directions; retain the prior atlas for idle.
 function updatePlayerAppearance(now, moving) {
   if (moving) {
     if (!walkFrameTime) walkFrameTime = now;
@@ -407,7 +409,7 @@ function updatePlayerAppearance(now, moving) {
   }
   const blinking = !moving && walkDirection === 0 && blinkReady && now < blinkEnd;
   showWalkFrame(walkDirection, walkFrame);
-  const map = blinking ? blinkTexture : (moving && walkDirection === 0 && frontWalkReady ? frontWalkTexture : walkTexture);
+  const map = blinking ? blinkTexture : (moving && frontWalkReady ? frontWalkTexture : walkTexture);
   if (walkSprite.material.map !== map) {
     walkSprite.material.map = map;
     walkSprite.material.needsUpdate = true;

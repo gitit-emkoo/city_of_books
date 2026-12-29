@@ -30,9 +30,22 @@ test('front uses the four frames of the top row only while moving', () => {
  c.updatePlayerAppearance(1560,true); assert.equal(c.frontWalkTexture.offset.x,0);
  c.updatePlayerAppearance(1600,false); assert.equal(c.walkSprite.material.map,c.walkTexture); assert.equal(c.walkFrame,0);
 });
-test('other directions and missing front texture keep the prior walk texture', () => {
- const c=harness(); for(let direction=1;direction<8;direction++){ c.walkDirection=direction; c.updatePlayerAppearance(1000+direction*140,true); assert.equal(c.walkSprite.material.map,c.walkTexture); }
- c.walkDirection=0; c.frontWalkReady=false; c.updatePlayerAppearance(3000,true); assert.equal(c.walkSprite.material.map,c.walkTexture);
+test('all directions use the supplied rows while moving and retain the prior idle texture', () => {
+ const c=harness();
+ for (let direction=0;direction<8;direction++) {
+  c.walkDirection=direction;
+  for (let frame=0;frame<4;frame++) {
+   c.showWalkFrame(direction,frame);
+   assert.equal(c.frontWalkTexture.repeat.x,1/4);
+   assert.equal(c.frontWalkTexture.offset.x,frame/4);
+   assert.equal(c.frontWalkTexture.offset.y,1-(direction+1)/8);
+  }
+  c.updatePlayerAppearance(1000+direction*560,true);
+  assert.equal(c.walkSprite.material.map,c.frontWalkTexture);
+  c.updatePlayerAppearance(1100+direction*560,false);
+  assert.equal(c.walkSprite.material.map,c.walkTexture);
+ }
+ c.frontWalkReady=false; c.updatePlayerAppearance(9000,true); assert.equal(c.walkSprite.material.map,c.walkTexture);
 });
 
 test('fractional frame time is preserved instead of accumulating scheduling drift', () => {
@@ -41,4 +54,9 @@ test('fractional frame time is preserved instead of accumulating scheduling drif
  c.updatePlayerAppearance(1280,true); assert.equal(c.walkFrame,2); assert.equal(c.walkFrameTime,1280);
  c.updatePlayerAppearance(1601,true); assert.equal(c.walkFrame,0); assert.equal(c.walkFrameTime,1560);
  c.updatePlayerAppearance(1610,false); assert.equal(c.walkFrame,0); assert.equal(c.walkFrameTime,0);
+});
+test('screen-space vectors select the intended clockwise directional rows', () => {
+ const direction=(screenX,screenUp)=>(Math.round(Math.atan2(screenX,-screenUp)/(Math.PI/4))+8)%8;
+ assert.deepEqual([[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]].map(([x,y])=>direction(x,y)),[0,1,2,3,4,5,6,7]);
+ assert.match(source,/walkDirection = \(Math\.round\(Math\.atan2\(screenX, -screenUp\)\/\(Math\.PI\/4\)\)\+8\)%8/);
 });
