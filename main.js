@@ -1089,6 +1089,7 @@ function updateBoss() {
       respawnProtectedUntil = now + 3000;
       playerHP = 50; updateHealthUI();
       player.position.set(-6, 0.8, 0);
+      targetX = -6; targetZ = 0; isMoving = false; targetMarker.visible = false;
       uiHint.textContent = '💀 쓰러졌다... 동굴 입구에서 부활!';
       setTimeout(()=>{ uiHint.textContent = '🐉 보스와 전투 중!'; }, 3000);
     }
@@ -1547,7 +1548,7 @@ function updateEnemies() {
         resetGeulAfterDefeat(bossActive, bossMesh?.userData);
         respawnProtectedUntil = now + 3000;
         playerHP=50; updateHealthUI();
-        player.position.set(-6,0.8,0); targetX=-6; targetZ=0;
+        player.position.set(-6,0.8,0); targetX=-6; targetZ=0; isMoving=false; targetMarker.visible=false;
         uiHint.textContent='💀 쓰러졌다... 동굴 입구에서 부활!';
         setTimeout(()=>{uiHint.textContent='🖱️ 이동 | Space:공격 Click:마법';},3000);
       }
