@@ -324,6 +324,8 @@ let activeRoutePortals = [];
 let routeTransitionLocked = false;
 let gameWon = false;
 let playerHP = 100;
+// Brief protection prevents a respawn directly under an enemy from trapping the player.
+let respawnProtectedUntil = 0;
 let playerGold = 30;
 
 let inventory = [];
@@ -1078,12 +1080,13 @@ function updateBoss() {
   }
 
   // 공격
-  if (dist < 2 && now - bossMesh.userData.lastAttack > 1500) {
+  if (now >= respawnProtectedUntil && dist < 2 && now - bossMesh.userData.lastAttack > 1500) {
     playerHP -= 20;
     bossMesh.userData.lastAttack = now;
     updateHealthUI();
     if (playerHP <= 0) {
       resetGeulAfterDefeat(bossActive, bossMesh.userData);
+      respawnProtectedUntil = now + 3000;
       playerHP = 50; updateHealthUI();
       player.position.set(-6, 0.8, 0);
       uiHint.textContent = '💀 쓰러졌다... 동굴 입구에서 부활!';
@@ -1536,12 +1539,13 @@ function updateEnemies() {
     const dist = Math.sqrt(dx*dx+dz*dz);
     if (dist<nearestDist) nearestDist=dist;
     if (dist<8) { e.position.x+=(dx/dist)*e.userData.speed; e.position.z+=(dz/dist)*e.userData.speed; }
-    if (dist<1 && now-e.userData.lastAttack>2000) {
+    if (now >= respawnProtectedUntil && dist<1 && now-e.userData.lastAttack>2000) {
       playerHP -= 15;
       e.userData.lastAttack = now;
       updateHealthUI();
       if (playerHP<=0) {
         resetGeulAfterDefeat(bossActive, bossMesh?.userData);
+        respawnProtectedUntil = now + 3000;
         playerHP=50; updateHealthUI();
         player.position.set(-6,0.8,0); targetX=-6; targetZ=0;
         uiHint.textContent='💀 쓰러졌다... 동굴 입구에서 부활!';
