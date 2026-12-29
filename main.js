@@ -535,6 +535,36 @@ const tileGeo = new THREE.BoxGeometry(1, 0.2, 1);
 const wallGeo = new THREE.BoxGeometry(1, 1.5, 1);
 const bookshelfGeo = new THREE.BoxGeometry(2, 2.5, 0.6);
 
+// Original concept assets: retain separate world-space ground, buildings and gameplay.
+// Each textured building keeps its original invisible interaction/collision proxy.
+const conceptLoader = new THREE.TextureLoader();
+function conceptTexture(name) {
+  const t = conceptLoader.load('./' + encodeURIComponent(name));
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+  return t;
+}
+const conceptGrass = conceptTexture('village_floor_1.png');
+const conceptCave = conceptTexture('cave_floor_1.png');
+const conceptHouses = {
+  bookstore: conceptTexture('도서관_배경분리_시안.png'),
+  cafe: conceptTexture('주민_집_배경분리_시안.png'),
+  generalStore: conceptTexture('잡화점_배경분리_시안.png'),
+  matthew: conceptTexture('매튜집_꽃밭_배경분리_시안.png'),
+  playerHome: conceptTexture('주인공_집_배경분리_시안.png')
+};
+function placeConcept(x, z, texture, width, height) {
+  // Upright billboards are grounded and depth-tested: they are not a fullscreen overlay.
+  const material = new THREE.SpriteMaterial({map:texture, transparent:true, alphaTest:0.08, depthWrite:true});
+  const sprite = new THREE.Sprite(material);
+  sprite.center.set(0.5, 0.08);
+  sprite.scale.set(width, height, 1);
+  sprite.position.set(x, 0.22, z);
+  sprite.userData.conceptArt = true;
+  scene.add(sprite);
+  return sprite;
+}
+const conceptTile = createTileMesh(tileGeo, conceptGrass);
 const makeTile = createTileMesh(tileGeo, grassTex);
 const makePath = createTileMesh(tileGeo, pathTex);
 const makeWall = createWallMesh(wallGeo, wallTex);
@@ -549,7 +579,7 @@ function clearMap() {
     if (child.isSprite && child.userData.villagerPortrait && child.material?.map) {
       child.material.map.dispose(); child.material.dispose();
     }
-    if (child.isMesh && child !== player && child !== targetMarker) toRemove.push(child);
+    if ((child.isMesh || child.userData.conceptArt) && child !== player && child !== targetMarker) toRemove.push(child);
   });
   toRemove.forEach((m) => {
     scene.remove(m);
@@ -577,9 +607,13 @@ function createBuilding(x, z, w, h, color, label, emoji) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, h/2, z);
   mesh.userData = { type: 'building', label };
-  scene.add(mesh);
-  buildingMeshes.push(mesh);
-  if (emoji) createEmojiLabel(mesh, emoji, h/2 + 0.8);
+    scene.add(mesh);
+    buildingMeshes.push(mesh);
+    const art = conceptHouses[label];
+    if (art) {
+      mesh.material.visible = false; // preserve interaction/collision geometry
+      placeConcept(x, z, art, 3.7, 3.7);
+    } else if (emoji) createEmojiLabel(mesh, emoji, h/2 + 0.8);
 }
 
 // Provisional designs, deliberately independent of the NPC story and dialogue.
@@ -705,7 +739,7 @@ function buildVillage() {
 
   // 타일 매핑 함수로 교체
   for (let x = -10; x < 10; x++)
-    for (let z = -10; z < 10; z++) makeTile(x, z);
+    for (let z = -10; z < 10; z++) conceptTile(x, z);
   for (let x = -10; x < 10; x++) makePath(x, 0);
 
   [[-5,-3],[-5,-2],[-5,-1]].forEach(([x,z]) => makeWall(x, z));
@@ -741,7 +775,7 @@ function buildVillage() {
 function buildCave() {   clearMap();
   scene.background = COLORS.caveBg;
 
-  const caveTile = createTileMesh(tileGeo, caveFloorTex);
+  const caveTile = createTileMesh(tileGeo, conceptCave);
   for (let x = -10; x < 10; x++)
     for (let z = -10; z < 10; z++) caveTile(x, z);
 
@@ -1777,5 +1811,5 @@ if (!addToInventory('legendary_book')) { uiHint.textContent = inventory.some(s =
 }
 
 animate();
-;const firstAdventure={stage:'pot',completed:false};const adventureMeshes=[];let adventureNear=null;function adventureObject(x,z,emoji,key,name){const m=new THREE.Mesh(new THREE.BoxGeometry(.45,.55,.45),new THREE.MeshStandardMaterial({color:0x8e765d}));m.position.set(x,.3,z);m.userData.adventureKey=key;m.userData.adventureName=name;if(key==='matthew'){m.material.visible=false;const portrait=makeVillagerPortrait('matthew');portrait.scale.set(1.4,2.3,1);portrait.position.y=.5;m.add(portrait)}scene.add(m);createEmojiLabel(m,emoji,.65);adventureMeshes.push(m)}function adventureVillage(){adventureMeshes.length=0;for(const [x,z,e] of [[-8,-8,'🌻'],[-7,-8,'🌷'],[-6,-8,'🌼'],[-5,-8,'🌹'],[-4,-8,'🌺'],[-3,-8,'🌸'],[-8,-7,'🌼'],[-7,-7,'🌹'],[-6,-7,'🌻'],[-5,-7,'🌷'],[-4,-7,'🌺'],[-8,-6,'🌸'],[-7,-6,'🌼'],[-6,-6,'🌹']])adventureObject(x,z,e,null,null);adventureObject(-5,-6,'🧑‍🌾','matthew','매튜');adventureObject(-4,-6,'🌱','pot','화분');if(firstAdventure.stage==='return'){firstAdventure.stage='done';firstAdventure.completed=true;uiHint.textContent='🌸 꽃과 마음을 전하고 마을로 돌아왔다!'}adventureQuest()}function adventureCave(){adventureMeshes.length=0;matthewGeulPending=false;adventureObject(-4,2,'🕯️','geul','그을');if(matthewBookIsPresent())adventureObject(1,-2,'📖','book','비밀의 화원');if(matthewShouldCreateGeul()){matthewGeulPending=true;if(!bossActive){matthewGeulPending=false;createBoss(-4,2,'geul')}}adventureQuest()}function adventureQuest(){const steps={pot:'매튜에게 화분 받기',water:'화분에 물 주기',flower:'매튜에게 말린 꽃과 부탁 받기',cave:'동굴에서 그을 만나기',book:'책에 꽃과 마음 전하기',return:'마을로 돌아가기',done:'꽃과 마음을 전하고 마을로 귀환'};const old=document.getElementById('first-adventure');if(old)old.remove();const entry=document.createElement('div');entry.id='first-adventure';entry.className='quest-entry';entry.textContent=(firstAdventure.completed?'✅ ':'🌱 첫 모험: ')+steps[firstAdventure.stage];uiQuestLog.appendChild(entry)}function adventureInteract(){if(adventureTalking){adventureTalking=false;uiDialogueBox.style.display='none';return true}if(!adventureNear||isDialogueActive||duelActive||isBookshelfOpen||isShopOpen)return false;if(nearNpcKey&&npcMeshes[nearNpcKey]&&player.position.distanceTo(npcMeshes[nearNpcKey].position)<player.position.distanceTo(adventureNear.position))return false;const key=adventureNear.userData.adventureKey;let text='';if(key==='matthew'){if(firstAdventure.stage==='pot'){firstAdventure.stage='water';text='어서 와! 이 화분을 네게 줄게. 여기서 물을 주며 돌봐 줄래?'}else if(firstAdventure.stage==='water')text='화분에 다가가 E를 눌러 물을 주렴.';else if(firstAdventure.stage==='flower'){firstAdventure.stage='cave';text='고마워! 이 말린 꽃을 받아 줘. 동굴의 《비밀의 화원》에 내 마음을 전해 줄 수 있겠니?'}else text=firstAdventure.completed?'돌아왔구나! 꽃과 마음을 전해 줘서 고마워.':'동굴에서 책에 꽃과 마음을 전해 줘.'}else if(key==='pot'){if(firstAdventure.stage==='water'){firstAdventure.stage='flower';text='💧 화분에 물을 주었다. 매튜에게 돌아가자!'}else text=firstAdventure.stage==='pot'?'먼저 매튜와 이야기하자.':'정성껏 물을 준 화분이다.'}else if(key==='geul'){if(firstAdventure.stage==='cave'){firstAdventure.stage='book';text='안녕, 나는 그을이야. 《비밀의 화원》은 동굴 안에 있어. 꽃과 마음을 전해 줘.'}else text='동굴은 다시 찾아와도 돼. 조심해서 탐험해.'}else if(key==='book'){if(firstAdventure.stage==='book'){firstAdventure.stage='return';text='🌸 말린 꽃을 책갈피에 놓고 매튜의 따뜻한 마음을 전했다. 이제 마을로 돌아가자.'}else text=firstAdventure.stage==='cave'?'책을 살펴보기 전에 그을을 만나자.':'《비밀의 화원》이 조용히 빛난다.'}adventureTalking=true;isMoving=false;targetMarker.visible=false;uiNpcName.textContent=adventureNear.userData.adventureName;uiDialogueText.textContent=text;uiContinueHint.textContent='E 키: 닫기';uiDialogueBox.style.display='block';adventureQuest();return true}const originalBuildVillage=buildVillage;buildVillage=function(){originalBuildVillage();adventureVillage()};const originalBuildCave=buildCave;buildCave=function(){originalBuildCave();adventureCave()};const originalBuildHouse=buildHouse;buildHouse=function(){adventureMeshes.length=0;originalBuildHouse();adventureQuest()};const originalUpdateQuestUI=updateQuestUI;updateQuestUI=function(){originalUpdateQuestUI();adventureQuest()};window.addEventListener('keydown',event=>{if((event.key==='e'||event.key==='E')&&adventureInteract()){event.stopImmediatePropagation();event.preventDefault()}},true);function adventureFrame(){requestAnimationFrame(adventureFrame);adventureNear=null;let best=1.7;for(const mesh of adventureMeshes){if(!mesh.userData.adventureKey)continue;const distance=player.position.distanceTo(mesh.position);if(distance<best){best=distance;adventureNear=mesh}}if(adventureNear&&!adventureTalking&&!isDialogueActive&&!duelActive&&!isBookshelfOpen&&!isShopOpen&&(!nearNpcKey||!npcMeshes[nearNpcKey]||player.position.distanceTo(npcMeshes[nearNpcKey].position)>=player.position.distanceTo(adventureNear.position))){uiInteractPrompt.style.display='block';uiInteractPrompt.textContent='E 키: '+adventureNear.userData.adventureName+'와 상호작용'}}adventureVillage();adventureFrame();
+;const firstAdventure={stage:'pot',completed:false};const adventureMeshes=[];let adventureNear=null;function adventureObject(x,z,emoji,key,name){const m=new THREE.Mesh(new THREE.BoxGeometry(.45,.55,.45),new THREE.MeshStandardMaterial({color:0x8e765d}));m.position.set(x,.3,z);m.userData.adventureKey=key;m.userData.adventureName=name;if(key==='matthew'){m.material.visible=false;const portrait=makeVillagerPortrait('matthew');portrait.scale.set(1.4,2.3,1);portrait.position.y=.5;m.add(portrait)}scene.add(m);createEmojiLabel(m,emoji,.65);adventureMeshes.push(m)}function adventureVillage(){adventureMeshes.length=0;placeConcept(-8,-8,conceptHouses.matthew,4.6,4.6);placeConcept(-8,1.5,conceptHouses.playerHome,3.7,3.7);for(const [x,z,e] of [[-8,-8,'🌻'],[-7,-8,'🌷'],[-6,-8,'🌼'],[-5,-8,'🌹'],[-4,-8,'🌺'],[-3,-8,'🌸'],[-8,-7,'🌼'],[-7,-7,'🌹'],[-6,-7,'🌻'],[-5,-7,'🌷'],[-4,-7,'🌺'],[-8,-6,'🌸'],[-7,-6,'🌼'],[-6,-6,'🌹']])adventureObject(x,z,e,null,null);adventureObject(-5,-6,'🧑‍🌾','matthew','매튜');adventureObject(-4,-6,'🌱','pot','화분');if(firstAdventure.stage==='return'){firstAdventure.stage='done';firstAdventure.completed=true;uiHint.textContent='🌸 꽃과 마음을 전하고 마을로 돌아왔다!'}adventureQuest()}function adventureCave(){adventureMeshes.length=0;matthewGeulPending=false;adventureObject(-4,2,'🕯️','geul','그을');if(matthewBookIsPresent())adventureObject(1,-2,'📖','book','비밀의 화원');if(matthewShouldCreateGeul()){matthewGeulPending=true;if(!bossActive){matthewGeulPending=false;createBoss(-4,2,'geul')}}adventureQuest()}function adventureQuest(){const steps={pot:'매튜에게 화분 받기',water:'화분에 물 주기',flower:'매튜에게 말린 꽃과 부탁 받기',cave:'동굴에서 그을 만나기',book:'책에 꽃과 마음 전하기',return:'마을로 돌아가기',done:'꽃과 마음을 전하고 마을로 귀환'};const old=document.getElementById('first-adventure');if(old)old.remove();const entry=document.createElement('div');entry.id='first-adventure';entry.className='quest-entry';entry.textContent=(firstAdventure.completed?'✅ ':'🌱 첫 모험: ')+steps[firstAdventure.stage];uiQuestLog.appendChild(entry)}function adventureInteract(){if(adventureTalking){adventureTalking=false;uiDialogueBox.style.display='none';return true}if(!adventureNear||isDialogueActive||duelActive||isBookshelfOpen||isShopOpen)return false;if(nearNpcKey&&npcMeshes[nearNpcKey]&&player.position.distanceTo(npcMeshes[nearNpcKey].position)<player.position.distanceTo(adventureNear.position))return false;const key=adventureNear.userData.adventureKey;let text='';if(key==='matthew'){if(firstAdventure.stage==='pot'){firstAdventure.stage='water';text='어서 와! 이 화분을 네게 줄게. 여기서 물을 주며 돌봐 줄래?'}else if(firstAdventure.stage==='water')text='화분에 다가가 E를 눌러 물을 주렴.';else if(firstAdventure.stage==='flower'){firstAdventure.stage='cave';text='고마워! 이 말린 꽃을 받아 줘. 동굴의 《비밀의 화원》에 내 마음을 전해 줄 수 있겠니?'}else text=firstAdventure.completed?'돌아왔구나! 꽃과 마음을 전해 줘서 고마워.':'동굴에서 책에 꽃과 마음을 전해 줘.'}else if(key==='pot'){if(firstAdventure.stage==='water'){firstAdventure.stage='flower';text='💧 화분에 물을 주었다. 매튜에게 돌아가자!'}else text=firstAdventure.stage==='pot'?'먼저 매튜와 이야기하자.':'정성껏 물을 준 화분이다.'}else if(key==='geul'){if(firstAdventure.stage==='cave'){firstAdventure.stage='book';text='안녕, 나는 그을이야. 《비밀의 화원》은 동굴 안에 있어. 꽃과 마음을 전해 줘.'}else text='동굴은 다시 찾아와도 돼. 조심해서 탐험해.'}else if(key==='book'){if(firstAdventure.stage==='book'){firstAdventure.stage='return';text='🌸 말린 꽃을 책갈피에 놓고 매튜의 따뜻한 마음을 전했다. 이제 마을로 돌아가자.'}else text=firstAdventure.stage==='cave'?'책을 살펴보기 전에 그을을 만나자.':'《비밀의 화원》이 조용히 빛난다.'}adventureTalking=true;isMoving=false;targetMarker.visible=false;uiNpcName.textContent=adventureNear.userData.adventureName;uiDialogueText.textContent=text;uiContinueHint.textContent='E 키: 닫기';uiDialogueBox.style.display='block';adventureQuest();return true}const originalBuildVillage=buildVillage;buildVillage=function(){originalBuildVillage();adventureVillage()};const originalBuildCave=buildCave;buildCave=function(){originalBuildCave();adventureCave()};const originalBuildHouse=buildHouse;buildHouse=function(){adventureMeshes.length=0;originalBuildHouse();adventureQuest()};const originalUpdateQuestUI=updateQuestUI;updateQuestUI=function(){originalUpdateQuestUI();adventureQuest()};window.addEventListener('keydown',event=>{if((event.key==='e'||event.key==='E')&&adventureInteract()){event.stopImmediatePropagation();event.preventDefault()}},true);function adventureFrame(){requestAnimationFrame(adventureFrame);adventureNear=null;let best=1.7;for(const mesh of adventureMeshes){if(!mesh.userData.adventureKey)continue;const distance=player.position.distanceTo(mesh.position);if(distance<best){best=distance;adventureNear=mesh}}if(adventureNear&&!adventureTalking&&!isDialogueActive&&!duelActive&&!isBookshelfOpen&&!isShopOpen&&(!nearNpcKey||!npcMeshes[nearNpcKey]||player.position.distanceTo(npcMeshes[nearNpcKey].position)>=player.position.distanceTo(adventureNear.position))){uiInteractPrompt.style.display='block';uiInteractPrompt.textContent='E 키: '+adventureNear.userData.adventureName+'와 상호작용'}}adventureVillage();adventureFrame();
 ;Promise.all([import('./drafts/matthewStory.mjs'),import('./drafts/matthewSave.mjs'),import('./drafts/matthewFlower.mjs')]).then(([{advanceMatthewStory},{loadMatthewStory,saveMatthewStory},{matthewPossessions,advanceAndSaveMatthew}])=>{let story=loadMatthewStory(()=>window.localStorage);let pending=[];const labels={meet:'매튜 만나기',water:'화분에 물 주기',talkAfterWatering:'매튜와 다시 이야기하기',findGeul:'동굴에서 그을 만나기',faceGeul:'그을과 대결하기',meetBook:'책에게 마음 전하기',returnToVillage:'마을로 돌아가기',reunion:'매튜와 재회하기',complete:'매튜와 재회 완료'};function showStory(){matthewQuestPossessions=matthewPossessions(story);updateInventoryUI();const old=document.getElementById('first-adventure');if(old)old.remove();const entry=document.createElement('div');entry.id='first-adventure';entry.className='quest-entry';entry.textContent=(story.stage==='complete'?'✅ ':'🌱 첫 모험: ')+labels[story.stage];uiQuestLog.appendChild(entry)}function step(action){const result=advanceAndSaveMatthew(story,action,advanceMatthewStory,saveMatthewStory,()=>window.localStorage);story=result.state;showStory();return result.dialogue}matthewBookIsPresent=()=>caveBookVisible(story);matthewShouldCreateGeul=()=>wantsGeulBattle(story);matthewGeulVictory=()=>{if(story.stage==='faceGeul')say(step('DEFEAT_GEUL'),'그을')};function say(lines,name){if(!lines.length)return;pending=lines.slice();adventureTalking=true;isMoving=false;targetMarker.visible=false;uiNpcName.textContent=name;uiDialogueText.textContent=pending.shift();uiContinueHint.textContent='E 키: 계속';uiDialogueBox.style.display='block'}adventureQuest=showStory;adventureInteract=function(){if(adventureTalking){if(pending.length){uiDialogueText.textContent=pending.shift()}else{adventureTalking=false;uiDialogueBox.style.display='none';if(currentMap==='cave'&&matthewGeulPending&&!bossActive){matthewGeulPending=false;createBoss(-4,2,'geul')}}return true}if(!adventureNear||isDialogueActive||duelActive||isBookshelfOpen||isShopOpen||pendingQuest)return false;if(nearNpcKey&&npcMeshes[nearNpcKey]&&player.position.distanceTo(npcMeshes[nearNpcKey].position)<player.position.distanceTo(adventureNear.position))return false;const key=adventureNear.userData.adventureKey;let lines=[];if(key==='matthew'){if(story.stage==='meet')lines=step('MEET_MATTHEW');else if(story.stage==='talkAfterWatering')lines=step('TALK_AFTER_WATERING');else if(story.stage==='reunion')lines=step('MATTHEW_REUNION');else lines=[story.stage==='water'?'화분에 물을 주고 다시 와 줘.':story.stage==='complete'?'책의 자리를 계속 지켜 둘게.':'동굴에 있는 책에게 내 마음을 전해 줘.']}else if(key==='pot'){lines=story.stage==='water'?step('WATER_POT'):[story.stage==='meet'?'먼저 매튜와 이야기하자.':'정원에 놓인 화분이다. 물을 주었다.']}else if(key==='geul'){if(story.stage==='findGeul'){lines=step('MEET_GEUL');if(wantsGeulBattle(story))matthewGeulPending=true}else lines=[story.stage==='faceGeul'?'그을과의 대결에서 이겨야 책에게 다가갈 수 있다.':story.geulDefeated?'책에게 마음을 전해 봐.':'매튜의 부탁을 먼저 들어 보자.']}else if(key==='book'){lines=story.stage==='meetBook'?step('MEET_BOOK'):[story.bookChoseReturn?'책은 스스로 마을로 돌아가기로 했다.':story.stage==='faceGeul'?'그을과의 전투를 먼저 마쳐야 한다.':'아직 책에게 전할 때가 아니다.']}else if(key==='shelf'){lines=[story.bookReturned?'《비밀의 화원》이 스스로 돌아와 책꽂이에 꽂혀 있다.':'책 한 권의 빈자리가 남은 책꽂이다.']}say(lines,adventureNear.userData.adventureName);return true};const oldVillage=adventureVillage;adventureVillage=function(){oldVillage();if(story.stage==='returnToVillage'){const lines=step('RETURN_TO_VILLAGE');say(lines,'책꽂이')}adventureObject(-3,-6,story.bookReturned?'📚':'📖','shelf','매튜의 책꽂이');showStory()};if(currentMap==='village'){adventureObject(-3,-6,'📖','shelf','매튜의 책꽂이')}showStory();},()=>{uiHint.textContent='매튜 이야기 모듈을 불러오지 못했습니다.'});
