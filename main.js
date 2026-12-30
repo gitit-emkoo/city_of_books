@@ -742,7 +742,12 @@ function buildVillage() {
     for (let z = -10; z < 10; z++) conceptTile(x, z);
   for (let x = -10; x < 10; x++) makePath(x, 0);
 
-  [[-5,-3],[-5,-2],[-5,-1]].forEach(([x,z]) => makeWall(x, z));
+  // These legacy walls crossed the new garden approach. Keep their artwork,
+  // but allow walking through this decorative village scenery. Cave walls remain solid.
+  [[-5,-3],[-5,-2],[-5,-1]].forEach(([x,z]) => {
+    const wall = makeWall(x, z);
+    wall.userData.walkThrough = true;
+  });
 
   createBuilding(4, -4, 2, 1.5, COLORS.building.bookstore, 'bookstore', '📚');
   createBuilding(2, 5, 2, 1.5, COLORS.building.cafe, 'cafe', '☕');
@@ -1317,7 +1322,7 @@ function getCollidables() {
   const collidables = [];
   scene.traverse((child) => {
     if (child.isMesh && child !== player && child !== targetMarker) {
-      const isWall = child.geometry === wallGeo;
+      const isWall = child.geometry === wallGeo && !child.userData.walkThrough;
       const isPortal = child === villagePortal || child === cavePortal || child === housePortal;
       const isNPC = Object.values(npcMeshes).includes(child);
       const isBS = child === bookshelfFurniture && bookshelfBlocking;
